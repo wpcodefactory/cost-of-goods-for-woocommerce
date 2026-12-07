@@ -2,7 +2,7 @@
 /**
  * Cost of Goods for WooCommerce - Products Class.
  *
- * @version 4.1.9
+ * @version 4.2.6
  * @since   2.1.0
  * @author  WPFactory
  */
@@ -56,6 +56,17 @@ class WPFCOGS_Products {
 	public $product_columns;
 
 	/**
+	 * Post IDs currently being permanently deleted.
+	 *
+	 * Used to skip profit recalculation on `deleted_post_meta` while a post's meta
+	 * is being removed, so no orphan `_alg_wc_cog_profit*` rows are left behind
+	 * after a permanent product delete.
+	 *
+	 * @since 4.2.6
+	 */
+	private $deleting_post_ids = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @version 2.1.0
@@ -86,7 +97,7 @@ class WPFCOGS_Products {
 	/**
 	 * add_hooks.
 	 *
-	 * @version 4.1.9
+	 * @version 4.2.6
 	 * @since   2.1.0
 	 */
 	function add_hooks() {
@@ -115,6 +126,9 @@ class WPFCOGS_Products {
 		add_action( 'updated_post_meta', array( $this, 'save_profit_on_postmeta' ), 10, 4 );
 		add_action( 'added_post_meta', array( $this, 'save_profit_on_postmeta' ), 10, 4 );
 		add_action( 'deleted_post_meta', array( $this, 'save_profit_on_postmeta' ), 10, 4 );
+		// Skip profit saving while a post is being permanently deleted, to avoid orphan `_alg_wc_cog_profit*` meta.
+		add_action( 'before_delete_post', array( $this, 'mark_product_deleting' ) );
+		add_action( 'deleted_post', array( $this, 'unmark_product_deleting' ) );
 		// Shortcodes.
 		add_shortcode( 'wpfcogs_product_profit', array( $this, 'sc_wpfcogs_product_profit' ) );
 		add_shortcode( 'wpfcogs_product_cost', array( $this, 'sc_wpfcogs_product_cost' ) );
@@ -178,7 +192,7 @@ class WPFCOGS_Products {
 	/**
 	 * Save profit on post meta everytime the cost or price is updated on product.
 	 *
-	 * @version 3.7.2
+	 * @version 4.2.6
 	 * @since   2.5.1
 	 *
 	 * @param $meta_id
@@ -186,7 +200,11 @@ class WPFCOGS_Products {
 	 * @param $meta_key
 	 * @param $meta_value
 	 */
-	function    save_profit_on_postmeta( $meta_id, $post_id, $meta_key, $meta_value ) {
+	function save_profit_on_postmeta( $meta_id, $post_id, $meta_key, $meta_value ) {
+		// Skip while the post is being permanently deleted, to avoid orphan profit meta.
+		if ( isset( $this->deleting_post_ids[ (int) $post_id ] ) ) {
+			return;
+		}
 		if (
 			in_array( $meta_key, array(
 				'_alg_wc_cog_cost',
@@ -209,6 +227,38 @@ class WPFCOGS_Products {
 			update_post_meta( $post_id, '_alg_wc_cog_profit', $profit );
 			update_post_meta( $post_id, '_alg_wc_cog_profit_percent', ( 0 != $cost ? ( $profit / $cost * 100 ) : 0 ) );
 			update_post_meta( $post_id, '_alg_wc_cog_profit_margin', ( 0 != $price ? ( $profit / $price * 100 ) : 0 ) );
+		}
+	}
+
+	/**
+	 * mark_product_deleting.
+	 *
+	 * Marks a post as being permanently deleted, so `save_profit_on_postmeta()` is
+	 * skipped while WordPress removes its meta.
+	 *
+	 * @since 4.2.6
+	 *
+	 * @param int|string $post_id Post ID.
+	 */
+	function mark_product_deleting( $post_id ) {
+		$this->deleting_post_ids[ (int) $post_id ] = true;
+	}
+
+	/**
+	 * unmark_product_deleting.
+	 *
+	 * Unmarks a post as being permanently deleted and removes any leftover
+	 * `_alg_wc_cog_profit*` meta that may have been written before the flag was set.
+	 *
+	 * @since 4.2.6
+	 *
+	 * @param int|string $post_id Post ID.
+	 */
+	function unmark_product_deleting( $post_id ) {
+		unset( $this->deleting_post_ids[ (int) $post_id ] );
+		// Safety net for anything written before the flag was set.
+		foreach ( array( '_alg_wc_cog_profit', '_alg_wc_cog_profit_percent', '_alg_wc_cog_profit_margin' ) as $meta_key ) {
+			delete_post_meta( (int) $post_id, $meta_key );
 		}
 	}
 

@@ -3,7 +3,7 @@ Contributors: wpcodefactory, omardabbas, karzin, anbinder, kousikmukherjeeli
 Tags: woocommerce, cost, cost of goods, profit, profit calculator
 Requires at least: 6.1
 Tested up to: 7.1
-Stable tag: 4.2.5
+Stable tag: 4.2.6
 License: GNU General Public License v3.0
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -343,6 +343,9 @@ Once activated, access the plugin's settings by navigating to “WooCommerce > S
 6. Cost of goods columns in "Analytics > Orders" report.
 
 == Changelog ==
+
+= 4.2.6 - 07/12/2026 =
+* Fix - Products - Prevented orphan `_alg_wc_cog_profit*` meta rows from being left behind after permanently deleting a product.
 
 = 4.2.5 - 30/11/2026 =
 * Fix - Product Add-Ons - Removed an order totals recalculation that could set the order total to 0 before items were saved, causing orders to skip payment processing.
